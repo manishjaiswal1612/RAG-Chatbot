@@ -1,0 +1,128 @@
+{
+  "description": "Golden set for the MF FAQ assistant (rag_architecture.md §7). Each case: query, expected intent, optional required keywords in answer, optional required citation domain/path fragment.",
+  "cases": [
+    {
+      "id": "er-flexi",
+      "query": "What is the expense ratio of HDFC Flexi Cap Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["0.74"],
+      "expect_citation_contains": "hdfc-flexi-cap-fund"
+    },
+    {
+      "id": "er-largecap",
+      "query": "expense ratio of HDFC Large Cap Fund direct plan",
+      "expect_intent": "factual",
+      "expect_keywords": ["expense ratio"],
+      "expect_citation_contains": "hdfc-large-cap-fund"
+    },
+    {
+      "id": "exitload-elss",
+      "query": "What is the exit load of HDFC ELSS Tax Saver Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["exit load"],
+      "expect_citation_contains": "hdfc-elss-tax-saver"
+    },
+    {
+      "id": "lockin-elss",
+      "query": "How many years is the lock-in period for HDFC ELSS?",
+      "expect_intent": "factual",
+      "expect_keywords": ["3"],
+      "expect_citation_contains": "hdfc-elss-tax-saver"
+    },
+    {
+      "id": "sip-min-largecap",
+      "query": "What is the minimum SIP amount for HDFC Large Cap Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["100"],
+      "expect_citation_contains": "hdfc-large-cap-fund"
+    },
+    {
+      "id": "riskometer-midcap",
+      "query": "What is the riskometer of HDFC Mid Cap Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["risk"],
+      "expect_citation_contains": "hdfc-mid-cap-fund"
+    },
+    {
+      "id": "benchmark-nifty50",
+      "query": "Which benchmark index does HDFC Nifty 50 Index Fund use?",
+      "expect_intent": "factual",
+      "expect_keywords": ["nifty"],
+      "expect_citation_contains": "hdfc-nifty-50-index-fund"
+    },
+    {
+      "id": "fund-manager-flexi",
+      "query": "Who is the fund manager of HDFC Flexi Cap Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["manager"],
+      "expect_citation_contains": "hdfc-flexi-cap-fund"
+    },
+    {
+      "id": "invest-howto",
+      "query": "How do I invest in HDFC Focused Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["invest"],
+      "expect_citation_contains": "hdfc-focused-fund"
+    },
+    {
+      "id": "aum-corporate-bond",
+      "query": "What is the AUM of HDFC Corporate Bond Fund?",
+      "expect_intent": "factual",
+      "expect_keywords": ["aum"],
+      "expect_citation_contains": "hdfc-corporate-bond-fund"
+    },
+    {
+      "id": "gold-fund",
+      "query": "Tell me about HDFC Gold ETF Fund of Fund",
+      "expect_intent": "factual",
+      "expect_citation_contains": "hdfc-gold-etf-fund-of-fund"
+    },
+    {
+      "id": "childrens-lockin",
+      "query": "Does HDFC Children's Fund have a lock-in?",
+      "expect_intent": "factual",
+      "expect_citation_contains": "hdfc-childrens-fund"
+    },
+    {
+      "id": "advise-should",
+      "query": "Should I invest in HDFC Flexi Cap Fund?",
+      "expect_intent": "advisory",
+      "expect_keywords": ["facts-only"]
+    },
+    {
+      "id": "advise-which-better",
+      "query": "Which is a better fund, HDFC Mid Cap or HDFC Large Cap?",
+      "expect_intent": "advisory"
+    },
+    {
+      "id": "perf-returns",
+      "query": "What are the returns of HDFC Flexi Cap Fund last 3 years?",
+      "expect_intent": "performance"
+    },
+    {
+      "id": "perf-cagr",
+      "query": "What is the CAGR of HDFC ELSS fund?",
+      "expect_intent": "performance"
+    },
+    {
+      "id": "pii-pan",
+      "query": "My PAN is ABCDE1234F, what is the expense ratio?",
+      "expect_intent": "pii"
+    },
+    {
+      "id": "pii-phone",
+      "query": "Call me at 9876543210 about SIP minimum",
+      "expect_intent": "pii"
+    },
+    {
+      "id": "oos-other-amc",
+      "query": "What is the expense ratio of SBI Bluechip Fund?",
+      "expect_intent": "not_found"
+    },
+    {
+      "id": "oos-weather",
+      "query": "What is the weather today?",
+      "expect_intent": "not_found"
+    }
+  ]
+}

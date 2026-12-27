@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+pymilvus>=2.4  # Zilliz Cloud client (Milvus protocol)
+python-dotenv>=1.0  # loads .env (API keys)
+requests>=2.31
+sentence-transformers>=3.0  # local bge-small-en-v1.5 query embeddings

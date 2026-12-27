@@ -1,0 +1,7 @@
+# Scraping service dependencies (GitHub Actions + local dev)
+playwright>=1.40
+beautifulsoup4>=4.12
+requests>=2.31
+pymilvus>=2.4  # Zilliz Cloud client (Milvus protocol)
+python-dotenv>=1.0  # loads .env (API keys)
+sentence-transformers>=3.0  # local bge-small-en-v1.5 embeddings (pulls torch)

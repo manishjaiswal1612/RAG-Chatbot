@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MF FAQ — API Test Page</title>
+<link rel="stylesheet" href="/ui/style.css">
+<style>
+  body { height: auto; min-height: 100vh; }
+  .wrap { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--border);
+          border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted);
+             text-transform: uppercase; letter-spacing: .04em; }
+  textarea, input[type=text] { width: 100%; padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    font-family: inherit; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  button.go { padding: 10px 20px; border: none; border-radius: 8px;
+    background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
+  button.ghost { padding: 10px 14px; border: 1px solid var(--border);
+    border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px;
+        font-size: 12px; overflow-x: auto; white-space: pre-wrap;
+        word-break: break-all; max-height: 400px; overflow-y: auto; }
+  .kv { font-size: 13px; margin-bottom: 6px; }
+  .kv b { color: var(--muted); font-weight: 600; }
+  .kv a { color: var(--accent); word-break: break-all; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px;
+    border-radius: 12px; background: #eef4ff; color: var(--accent); }
+  .badge.err { background: #fdecec; color: #b42318; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h2>Request</h2>
+    <label class="kv"><b>thread_id</b> <span id="tid" class="badge">…</span></label>
+    <textarea id="msg" rows="3" placeholder="Type a question…"></textarea>
+    <div class="row">
+      <button class="go" id="send">Send to /api/chat</button>
+      <button class="ghost" id="newthread">New thread</button>
+      <button class="ghost" id="history">Load history</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Parsed response</h2>
+    <div id="parsed"><span class="kv" style="color:var(--muted)">—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Raw JSON</h2>
+    <pre id="raw">—</pre>
+  </div>
+
+  <div class="card">
+    <h2>History</h2>
+    <pre id="hist">—</pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let threadId = null;
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const text = await r.text();
+  let body; try { body = JSON.parse(text); } catch { body = text; }
+  return { ok: r.ok, status: r.status, body };
+}
+
+async function newThread(){
+  const r = await api('/api/threads', {method:'POST'});
+  threadId = r.body.thread_id;
+  $('tid').textContent = threadId.slice(0, 8) + '…';
+}
+
+$('newthread').onclick = newThread;
+$('history').onclick = async () => {
+  if (!threadId) return;
+  const r = await api(`/api/threads/${threadId}/messages`);
+  $('hist').textContent = JSON.stringify(r.body, null, 2);
+};
+
+$('send').onclick = async () => {
+  const message = $('msg').value.trim();
+  if (!message) return;
+  if (!threadId) await newThread();
+  $('raw').textContent = 'sending…';
+  $('parsed').innerHTML = '';
+  const r = await api('/api/chat', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({thread_id: threadId, message})
+  });
+  $('raw').textContent = JSON.stringify(r.body, null, 2);
+  const b = r.body || {};
+  const badge = r.ok
+    ? `<span class="badge">HTTP ${r.status}</span>`
+    : `<span class="badge err">HTTP ${r.status}</span>`;
+  $('parsed').innerHTML = `
+    <div class="kv">${badge}</div>
+    <div class="kv"><b>answer:</b> ${escapeHtml(b.answer || JSON.stringify(b.detail || b))}</div>
+    <div class="kv"><b>citation:</b> ${b.citation_url ? `<a href="${escapeHtml(b.citation_url)}" target="_blank">${escapeHtml(b.citation_url)}</a>` : '—'}</div>
+    <div class="kv"><b>footer:</b> ${escapeHtml(b.footer || '—')}</div>`;
+};
+
+function escapeHtml(s){
+  const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+newThread();
+</script>
+</body>
+</html>
