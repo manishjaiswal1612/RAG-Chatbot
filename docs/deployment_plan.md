@@ -8,7 +8,7 @@ User ──► Vercel (Next.js static export, frontend/)
             ▼
         Render Web Service (FastAPI, chatbot/app.py)
             │  pymilvus ──► Zilliz Cloud (mf_faq_chunks)
-            │  sentence-transformers (local bge-small-en-v1.5, query embedding)
+            │  fastembed/ONNX (local bge-small-en-v1.5, query embedding)
             │  LLM_PROVIDER=gemini ──► Google Gemini API
             │  SQLite: chat.db (threads/messages) + registry.db (source allowlist)
             ▲
@@ -79,15 +79,21 @@ deploy or restart wipes chat history. Options:
   with `CHAT_DATA_DIR=/var/data` (disk must be attached to the service).
 - **Later:** migrate `store.py` to Postgres (Neon/Supabase/Render PG).
 
-### 2.4 Instance sizing — embedding model is heavy
+### 2.4 Instance sizing — free tier is viable via fastembed/ONNX
 
-Query embedding uses local `sentence-transformers` + `torch`
-(`BAAI/bge-small-en-v1.5`, 384-dim). `requirements-chat.txt` pulls in
-torch (~2 GB install, ~1 GB+ RAM at runtime). On Render:
+Query embedding uses `fastembed` (ONNX Runtime) with
+`BAAI/bge-small-en-v1.5` (384-dim, L2-normalized) — no torch. Runtime
+footprint is ~300 MB, so **Render's free instance (512 MB) works**.
+`render.yaml` ships with `plan: free`.
 
-- Free tier (512 MB) will very likely OOM or take minutes to cold-start.
-- Recommend **Standard (2 GB)** or larger; verify with a real `/api/chat`
-  call after deploy.
+Trade-offs of the free tier:
+
+- **Cold starts**: the service sleeps after ~15 min idle; the first
+  request takes ~30–60 s while the ONNX model loads (and ~30 s extra on
+  a fresh deploy while the ~130 MB model downloads to the ephemeral
+  filesystem).
+- **No persistent disk on free** → `chat.db` resets on every deploy
+  (see §2.3).
 - The embedding provider **must stay `local`** — vectors must match the
   384-dim bge model used by the scraper at ingestion time. Do not switch
   the backend to OpenAI embeddings without re-ingesting the corpus with
@@ -138,7 +144,7 @@ Behavior notes (already documented in `scraper/README.md`):
 **Option A — blueprint (recommended):** a `render.yaml` is committed at the
 repo root. Render dashboard → **New → Blueprint** → connect the repo →
 apply. It pre-fills the Python runtime, build/start commands, health
-check, env vars (secrets prompted), `plan: standard`, and commented-out
+check, env vars (secrets prompted), `plan: free`, and commented-out
 persistent-disk config. Just fill in the `sync: false` secrets.
 
 **Option B — manual:** Render dashboard → **New → Web Service** → connect
@@ -154,7 +160,7 @@ the GitHub repo, then set:
   uvicorn chatbot.app:app --host 0.0.0.0 --port $PORT
   ```
   (registry seeding happens automatically in the app lifespan — §2.2)
-- **Instance type:** Standard (2 GB) recommended — see §2.4
+- **Instance type:** Free is sufficient (fastembed/ONNX) — see §2.4
 - **Health Check Path:** `/api/threads` (returns 200 JSON)
 
 ### 4.2 Environment variables (Render → Environment)

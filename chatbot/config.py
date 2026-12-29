@@ -42,8 +42,8 @@ else:
 LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.0"))
 
 # --- Embeddings (shared with scraper) --------------------------------------
-# Local bge-small-en-v1.5 (384-dim) is the default; must match the model
-# used at ingestion time or retrieval vectors won't align.
+# Local bge-small-en-v1.5 via fastembed/ONNX (384-dim) is the default; must
+# match the model used at ingestion time or retrieval vectors won't align.
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "local")  # local | openai
 EMBEDDING_API_KEY = os.getenv("OPENAI_API_KEY", "")

@@ -31,16 +31,17 @@ jobs:
           pip install -r requirements-scraper.txt
           playwright install --with-deps chromium
 
-      - name: Cache Hugging Face embedding model
+      - name: Cache fastembed embedding model
         uses: actions/cache@v4
         with:
-          path: ~/.cache/huggingface
-          key: hf-bge-small-en-v1.5-${{ runner.os }}
+          path: ${{ github.workspace }}/.fastembed-cache
+          key: fastembed-bge-small-en-v1.5-${{ runner.os }}
 
       - name: Run scraper
         env:
           EMBEDDING_PROVIDER: local
           LOCAL_EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+          FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.fastembed-cache
           ZILLIZ_URI: ${{ secrets.ZILLIZ_URI }}
           ZILLIZ_TOKEN: ${{ secrets.ZILLIZ_TOKEN }}
           ZILLIZ_COLLECTION: mf_faq_chunks

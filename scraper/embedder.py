@@ -1,13 +1,13 @@
 """Embedder: chunk_text -> dense vector.
 
 Default: OpenAI `text-embedding-3-small` (1536-dim).
-Set EMBEDDING_PROVIDER=local to use a local sentence-transformers model
-for offline/dev runs (dimension must match QDRANT config).
+Set EMBEDDING_PROVIDER=local to use a local ONNX embedding model via
+fastembed (bge-small-en-v1.5, 384-dim, L2-normalized). ONNX keeps memory
+low enough for free-tier hosts; dimension must match the index config.
 """
 from __future__ import annotations
 
-import os
-
+import numpy as np
 import requests
 
 from . import config
@@ -33,9 +33,15 @@ def _embed_openai(texts: list[str]) -> list[list[float]]:
 def _embed_local(texts: list[str]) -> list[list[float]]:
     global _local_model
     if _local_model is None:
-        from sentence_transformers import SentenceTransformer  # lazy import
-        _local_model = SentenceTransformer(config.LOCAL_EMBEDDING_MODEL)
-    return [v.tolist() for v in _local_model.encode(texts, normalize_embeddings=True)]
+        from fastembed import TextEmbedding  # lazy import
+        _local_model = TextEmbedding(
+            model_name=config.LOCAL_EMBEDDING_MODEL)
+    out = []
+    for v in _local_model.embed(texts):
+        v = np.asarray(v, dtype=np.float32)
+        n = float(np.linalg.norm(v))
+        out.append((v / n if n else v).tolist())
+    return out
 
 
 def embed(texts: list[str]) -> list[list[float]]:

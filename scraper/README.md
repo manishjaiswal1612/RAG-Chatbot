@@ -17,7 +17,7 @@ Runs daily at 09:15 IST via GitHub Actions
 | `fetcher.py` | Playwright headless fetch of rendered DOM |
 | `extractor.py` | `__NEXT_DATA__` JSON → structured scheme doc (DOM fallback) |
 | `chunker.py` | fact-field + section-body chunks with full metadata |
-| `embedder.py` | local `bge-small-en-v1.5` via sentence-transformers (384-dim) |
+| `embedder.py` | local `bge-small-en-v1.5` via fastembed/ONNX (384-dim, ~100 MB, no torch) |
 | `indexer.py` | Zilliz Cloud upsert + stale-chunk pruning |
 | `runner.py` | orchestration entry point |
 
