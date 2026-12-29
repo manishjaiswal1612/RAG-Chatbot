@@ -5,6 +5,7 @@ The chat service reads `allowed` URLs for citation validation.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,8 +37,8 @@ CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_log(run_id);
 """
 
 
-def _conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(config.DB_PATH)
+def _conn(db_path: Path | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path or config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
@@ -47,13 +48,35 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _append_file_log(entry: dict) -> None:
+    try:
+        config.AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with config.AUDIT_LOG.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+    except OSError:
+        pass
+
+
+def log_activity(run_id: str, phase: str, message: str = "", **fields) -> None:
+    """Append a phase/activity event to the file audit log (data/audit.log)."""
+    entry = {
+        "ts": utcnow(),
+        "run_id": run_id,
+        "type": "activity",
+        "phase": phase,
+        "message": message,
+    }
+    entry.update({k: v for k, v in fields.items() if v is not None})
+    _append_file_log(entry)
+
+
 def _pretty_name(scheme_id: str) -> str:
     return scheme_id.replace("-", " ").title().replace("Hdfc", "HDFC")
 
 
-def seed_registry() -> None:
+def seed_registry(db_path: Path | None = None) -> None:
     """Insert the curated scheme list if not already present."""
-    with _conn() as conn:
+    with _conn(db_path) as conn:
         for s in config.SCHEMES:
             conn.execute(
                 "INSERT OR IGNORE INTO sources_registry"
@@ -97,9 +120,19 @@ def update_source(url: str, **fields) -> None:
 
 def log_audit(run_id: str, status: str, url: str | None = None,
               scheme_id: str | None = None, detail: str = "") -> None:
+    ts = utcnow()
     with _conn() as conn:
         conn.execute(
             "INSERT INTO audit_log (run_id, ts, url, scheme_id, status, detail)"
             " VALUES (?, ?, ?, ?, ?, ?)",
-            (run_id, utcnow(), url, scheme_id, status, detail[:2000]),
+            (run_id, ts, url, scheme_id, status, detail[:2000]),
         )
+    _append_file_log({
+        "ts": ts,
+        "run_id": run_id,
+        "type": "audit",
+        "status": status,
+        "url": url,
+        "scheme_id": scheme_id,
+        "detail": detail[:2000],
+    })

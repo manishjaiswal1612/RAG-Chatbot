@@ -24,9 +24,25 @@ setx ZILLIZ_TOKEN "your-api-key-or-user:password"
 # 3. Build the corpus (run once, then daily via GitHub Actions)
 python -m scraper.runner
 
-# 4. Start the chat service
-uvicorn chatbot.app:app --port 8000
-# Open http://localhost:8000
+# 4. Start the API service
+.venv\Scripts\python -m uvicorn chatbot.app:app --port 8000
+
+# 5. Run the Next.js frontend (requires Node.js 20.9+)
+cd frontend
+npm install
+npm run dev
+# Open http://localhost:3000 (API calls go to http://localhost:8000)
+# If the API is on another host/port, set NEXT_PUBLIC_API_URL first.
+```
+
+For a single-port deployment, build the static frontend export and restart
+the API — FastAPI will serve `frontend/out` at `http://localhost:8000`:
+
+```powershell
+cd frontend
+npm run build
+cd ..
+.venv\Scripts\python -m uvicorn chatbot.app:app --port 8000
 ```
 
 ## Tests & eval
@@ -62,7 +78,7 @@ python -m evals.run_eval          # add --json for a report
 See `rag_architecture.md` for the full design. In short:
 
 ```
-User → UI (ui/index.html) → FastAPI (chatbot/app.py)
+User → UI (frontend/, Next.js) → FastAPI (chatbot/app.py)
           │
           ├─ Stage 0 guardrails: PII filter + intent classifier
           │    (advisory/performance queries refused before LLM)
@@ -83,7 +99,7 @@ Details: chunking_embedding_architecture.md
 ```
 chatbot/    Stage 0-3 pipeline + FastAPI app + thread store
 scraper/    Ingestion service (fetch/extract/chunk/embed/index/runner)
-ui/         Minimal chat UI (welcome, 3 examples, disclaimer, threads)
+frontend/   Next.js dark-themed chat UI (App Router + Tailwind)
 tests/      Unit tests (pytest) — guardrails, chunker, validator
 evals/      Golden-set regression harness (20 cases)
 .github/    Scheduled scrape workflow

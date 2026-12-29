@@ -48,6 +48,11 @@ python -m scraper.runner --force  # re-process all 10 pages
 
 Exit code is non-zero if any page failed, so CI flags bad runs.
 
+Every run appends JSONL events to `data/audit.log` (gitignored): `audit`
+rows (`run_start`, per-URL `ok`/`fetch_failed`/`error`, `run_end`) plus
+`activity` rows tracing each phase — init, plan, fetch, extract, chunk,
+embed, index (upsert + prune). Filter by `run_id` to inspect one run.
+
 ## GitHub Actions
 
 - Schedule: `cron: '45 3 * * *'` UTC = **09:15 IST** daily.

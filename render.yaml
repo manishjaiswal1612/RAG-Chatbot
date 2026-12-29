@@ -1,0 +1,40 @@
+# Render blueprint — MF FAQ chat backend.
+# Dashboard: New -> Blueprint -> connect repo -> apply.
+# Secrets are marked sync:false so you enter them in the Render dashboard.
+services:
+  - type: web
+    name: mf-faq-api
+    runtime: python
+    plan: standard            # torch + bge-small need ~1-2 GB RAM; free tier OOMs
+    rootDir: ""
+    buildCommand: pip install -r requirements-chat.txt
+    startCommand: uvicorn chatbot.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/threads
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: ZILLIZ_URI
+        sync: false
+      - key: ZILLIZ_TOKEN
+        sync: false
+      - key: ZILLIZ_COLLECTION
+        value: mf_faq_chunks
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: local
+      - key: CORS_ORIGINS
+        sync: false           # e.g. https://<app>.vercel.app
+      # Optional: allow Vercel preview deploys via regex instead of exact origins.
+      # - key: CORS_ORIGIN_REGEX
+      #   sync: false         # e.g. https://.*\.vercel\.app
+      # Optional: persistent disk for chat.db (requires paid plan).
+      # Removing these two lines = ephemeral chat history (reset on redeploy).
+      # - key: CHAT_DATA_DIR
+      #   value: /var/data
+    # disk:
+    #   name: chat-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

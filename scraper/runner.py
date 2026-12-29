@@ -30,23 +30,52 @@ def _meta_for(row) -> dict:
 
 def process_page(html: str, meta: dict, run_id: str) -> dict:
     """Extract -> chunk -> embed -> upsert -> prune. Returns stats."""
+    registry.log_activity(run_id, "extract", "start",
+                          url=meta["url"], scheme_id=meta["scheme_id"])
     doc = extractor.extract(html, meta)
+    field_count = sum(len(s.fields) for s in doc.sections)
+    registry.log_activity(run_id, "extract", "done",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          sections=len(doc.sections), fields=field_count,
+                          content_hash=doc.content_hash[:12])
     if not any(s.fields or s.body.strip() for s in doc.sections):
         registry.log_audit(run_id, "extract_empty", url=meta["url"],
                            scheme_id=meta["scheme_id"],
                            detail="no sections/fields extracted; possible DOM change")
         return {"status": "extract_empty", "chunks": 0}
 
+    registry.log_activity(run_id, "chunk", "start",
+                          url=meta["url"], scheme_id=meta["scheme_id"])
     chunks = chunker.chunk_document(doc)
+    registry.log_activity(run_id, "chunk", "done",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          chunks=len(chunks))
     if not chunks:
         registry.log_audit(run_id, "chunk_empty", url=meta["url"],
                            scheme_id=meta["scheme_id"])
         return {"status": "chunk_empty", "chunks": 0}
 
+    registry.log_activity(run_id, "embed", "start",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          chunks=len(chunks))
     vectors = embedder.embed([c["chunk_text"] for c in chunks])
+    registry.log_activity(run_id, "embed", "done",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          vectors=len(vectors))
+
+    registry.log_activity(run_id, "index", "upsert_start",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          chunks=len(chunks))
     indexer.upsert_chunks(chunks, vectors)
     keep_ids = {c["chunk_id"] for c in chunks}
+
+    registry.log_activity(run_id, "index", "prune_start",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          keep=len(keep_ids))
     removed = indexer.delete_chunks_for_source(meta["url"], keep_ids)
+    registry.log_activity(run_id, "index", "done",
+                          url=meta["url"], scheme_id=meta["scheme_id"],
+                          upserted=len(chunks), stale_removed=removed)
 
     registry.update_source(
         meta["url"],
@@ -64,7 +93,10 @@ def process_page(html: str, meta: dict, run_id: str) -> dict:
 def run(force: bool = False) -> int:
     run_id = uuid.uuid4().hex[:12]
     t0 = time.time()
+    registry.log_activity(run_id, "init", "seed_registry")
     registry.seed_registry()
+    registry.log_activity(run_id, "init", "ensure_collection",
+                          collection=config.ZILLIZ_COLLECTION)
     indexer.ensure_collection()
 
     sources = registry.get_allowed_sources()
@@ -73,10 +105,18 @@ def run(force: bool = False) -> int:
     # Skip unchanged pages before spending a fetch.
     todo = [s for s in sources if force or not s["content_hash"]]
     skipped = len(sources) - len(todo)
+    registry.log_activity(run_id, "plan", "sources_loaded",
+                          total=len(sources), todo=len(todo), skipped=skipped,
+                          force=force)
 
     failures = 0
     if todo:
+        registry.log_activity(run_id, "fetch", "fetch_all_start", urls=len(todo))
         results = fetcher.fetch_all([s["url"] for s in todo])
+        ok_count = sum(1 for r in results if r.ok)
+        registry.log_activity(run_id, "fetch", "fetch_all_done",
+                              results=len(results), ok=ok_count,
+                              failed=len(results) - ok_count)
         by_url = {r.url: r for r in results}
         for src in todo:
             meta = _meta_for(src)
