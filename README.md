@@ -1,9 +1,10 @@
 # Mutual Fund FAQ Assistant (Facts-Only Q&A)
 
 A lightweight RAG-based assistant that answers **factual** questions about
-HDFC mutual fund schemes using a curated corpus of 10 INDMoney scheme
-pages. No investment advice, opinions, or recommendations — every answer
-carries exactly one source link and a "Last updated from sources" footer.
+HDFC mutual fund schemes using a curated corpus of 5 official HDFC fund
+pages (hdfcfund.com). No investment advice, opinions, or recommendations —
+every answer carries exactly one source link and a "Last updated from
+sources" footer.
 
 ## Setup
 
@@ -58,20 +59,15 @@ python -m evals.run_eval          # add --json for a report
 
 ## Selected AMC & schemes
 
-**AMC:** HDFC Mutual Fund · **10 schemes** (all Direct Plans):
+**AMC:** HDFC Mutual Fund · **5 schemes** (official hdfcfund.com pages):
 
 | Scheme | Category |
 |---|---|
 | HDFC ELSS Tax Saver Fund | ELSS |
-| HDFC Retirement Savings Fund – Equity Plan | Retirement |
-| HDFC Large Cap Fund | Large-cap |
-| HDFC Nifty 50 Index Fund | Index |
-| HDFC Focused Fund | Focused |
 | HDFC Flexi Cap Fund | Flexi-cap |
 | HDFC Mid Cap Fund | Mid-cap |
-| HDFC Corporate Bond Fund | Debt |
-| HDFC Gold ETF Fund of Fund | Commodity FoF |
-| HDFC Children's Fund | Solution-oriented |
+| HDFC Focused Fund | Focused |
+| HDFC Small Cap Fund | Small-cap |
 
 ## Architecture overview
 
@@ -115,12 +111,12 @@ Displayed persistently in the UI header; enforced by guardrails
 
 ## Known limitations
 
-- Corpus covers only the 10 registered HDFC schemes — other AMCs/schemes
+- Corpus covers only the 5 registered HDFC schemes — other AMCs/schemes
   get a polite "not found" reply.
-- INDMoney is an aggregator, not an official AMC/AMFI/SEBI source; cited
+- Sources are official HDFC Mutual Fund pages (hdfcfund.com); cited
   figures are spot-checked against HDFC factsheets during ingestion QA.
 - Facts reflect the last successful scrape (daily 09:15 IST); the footer
   shows the source date.
-- INDMoney DOM changes can break extraction — monitored via
+- hdfcfund.com DOM/JSON changes can break extraction — monitored via
   `extract_empty` audit entries.
 - No personalization and no PII stored, by design.

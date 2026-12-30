@@ -1,8 +1,8 @@
 # Scraper — corpus ingestion service
 
 Implements `rag_architecture.md` §2.3–2.4 and
-`chunking_embedding_architecture.md`. Fetches the 10 registered INDMoney
-scheme pages, extracts scheme facts, chunks, embeds with local
+`chunking_embedding_architecture.md`. Fetches the 5 registered HDFC fund
+pages (hdfcfund.com), extracts scheme facts, chunks, embeds with local
 `bge-small-en-v1.5`, and upserts into **Zilliz Cloud** (cloud.zilliz.com,
 Milvus protocol).
 Runs daily at 09:15 IST via GitHub Actions
@@ -43,7 +43,7 @@ Environment variables (see `config.py` for defaults):
 
 ```powershell
 python -m scraper.runner          # incremental (skips unchanged pages)
-python -m scraper.runner --force  # re-process all 10 pages
+python -m scraper.runner --force  # re-process all 5 pages
 ```
 
 Exit code is non-zero if any page failed, so CI flags bad runs.

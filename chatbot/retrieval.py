@@ -66,7 +66,7 @@ def _scheme_filter(query: str, thread_id: str) -> str | None:
 
 
 def _filter_expr(scheme_id: str | None) -> str:
-    expr = 'source_type == "indmoney_scheme_page"'
+    expr = 'source_type == "amc_scheme_page"'
     if scheme_id:
         expr += f' and scheme_id == "{scheme_id}"'
     return expr

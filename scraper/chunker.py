@@ -32,7 +32,7 @@ def _base_meta(doc: SchemeDoc, fetched_at: str) -> dict:
         "scheme_id": doc.scheme_id,
         "scheme_name": doc.scheme_name,
         "source_url": doc.source_url,
-        "source_type": "indmoney_scheme_page",
+        "source_type": "amc_scheme_page",
         "page_updated": doc.page_updated,
         "fetched_at": fetched_at,
         "content_hash": doc.content_hash,

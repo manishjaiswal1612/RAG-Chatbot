@@ -8,8 +8,8 @@ from scraper.extractor import FactField, SchemeDoc, Section
 def make_doc() -> SchemeDoc:
     return SchemeDoc(
         scheme_id="hdfc-flexi-cap-fund",
-        source_url="https://www.indmoney.com/mutual-funds/hdfc-flexi-cap-fund-direct-plan-growth-option-3184",
-        scheme_name="HDFC Flexi Cap Fund -Direct Plan - Growth Option",
+        source_url="https://www.hdfcfund.com/explore/mutual-funds/hdfc-flexi-cap-fund/direct",
+        scheme_name="HDFC Flexi Cap Fund",
         category="Flexi-cap",
         page_updated="24 Dec 2026",
         sections=[
@@ -54,8 +54,8 @@ def test_metadata_schema():
                 "chunk_text"}
     for c in chunker.chunk_document(make_doc()):
         assert required <= set(c), f"missing keys: {required - set(c)}"
-        assert c["source_type"] == "indmoney_scheme_page"
-        assert c["source_url"].startswith("https://www.indmoney.com/")
+        assert c["source_type"] == "amc_scheme_page"
+        assert c["source_url"].startswith("https://www.hdfcfund.com/")
 
 
 def test_chunk_ids_deterministic():

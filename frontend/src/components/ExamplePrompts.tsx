@@ -1,7 +1,7 @@
 const EXAMPLES = [
   "What is the expense ratio of HDFC Flexi Cap Fund?",
   "What is the lock-in period for HDFC ELSS Tax Saver Fund?",
-  "What is the minimum SIP amount for HDFC Large Cap Fund?",
+  "What is the minimum SIP amount for HDFC Small Cap Fund?",
 ];
 
 type ExamplePromptsProps = {
@@ -16,9 +16,9 @@ export function ExamplePrompts({ onSelect }: ExamplePromptsProps) {
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8m-8 4h5m7-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
         </svg>
       </div>
-      <h2 className="text-lg font-semibold text-white">Ask about the 10 HDFC schemes</h2>
+      <h2 className="text-lg font-semibold text-white">Ask about the covered HDFC funds</h2>
       <p className="mt-2 max-w-md text-sm leading-6 text-slate-400">
-        Get factual answers about expense ratio, exit load, SIP minimums, lock-in, riskometer, benchmark, and statement downloads.
+        Get factual answers about expense ratio, exit load, SIP minimums, lock-in, riskometer, benchmark, returns, and scheme documents.
       </p>
       <div className="mt-6 grid w-full gap-2">
         {EXAMPLES.map((question) => (

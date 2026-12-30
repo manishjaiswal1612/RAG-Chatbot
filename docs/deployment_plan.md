@@ -65,7 +65,7 @@ for two things:
 
 The app now seeds the registry automatically at startup: `app.py`'s
 lifespan calls `scraper.registry.seed_registry(db_path=config.REGISTRY_DB)`
-— a static INSERT OR IGNORE of the 10 curated schemes, no network needed.
+— a static INSERT OR IGNORE of the 5 curated schemes, no network needed.
 If you override `REGISTRY_DB_PATH`, the seed follows it automatically.
 
 ### 2.3 `chat.db` persistence decision
@@ -120,12 +120,12 @@ Setup:
    - `ZILLIZ_TOKEN` — API key (or `user:password`)
 2. Push the repo; the workflow runs on schedule automatically.
 3. Manual run: **Actions → "Daily corpus scrape" → Run workflow**
-   (tick `force` to reprocess all 10 pages ignoring content hash).
+   (tick `force` to reprocess all 5 pages ignoring content hash).
 
 Behavior notes (already documented in `scraper/README.md`):
 
 - Runners are ephemeral → `registry.db` doesn't persist → every run is a
-  **full re-scrape of all 10 pages** (~7 min observed locally; Actions
+  **full re-scrape of all 5 pages** (~7 min observed locally; Actions
   should be similar). Upserts are idempotent by `chunk_id`.
 - Per-URL isolation: one failed page keeps its previous chunks; the job
   exits non-zero if any page fails.
@@ -219,7 +219,7 @@ check §2.2.
 - Browser devtools → Network: `/api/*` calls go to the Render URL, no
   CORS errors in Console.
 - Send "What is the expense ratio of HDFC Flexi Cap?" → answer with
-  citation link to indmoney.com.
+  citation link to hdfcfund.com.
 
 ---
 
@@ -254,7 +254,7 @@ check §2.2.
 
 - **Chat history is ephemeral** unless a Render disk or Postgres migration
   happens (§2.3).
-- **GitHub Actions does a full re-scrape every run** (~10 pages, cheap but
+- **GitHub Actions does a full re-scrape every run** (~5 pages, cheap but
   ~7 min). To get hash-diff skipping in CI, persist `data/registry.db`
   via Actions cache or a state branch.
 - **Free Render tier cold starts** (~30–60 s) will make the first chat

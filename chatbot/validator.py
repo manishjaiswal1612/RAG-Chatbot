@@ -1,6 +1,6 @@
 """Stage 3 — response validation & formatting.
 
-- citation must be an allowlisted INDMoney URL (returned verbatim)
+- citation must be an allowlisted source URL (returned verbatim)
 - footer: "Last updated from sources: <date>"
 - <= 3 sentences enforced
 - advice-language lint -> fall back to refusal template
@@ -22,8 +22,8 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 NOT_FOUND_REPLY = (
     "I couldn't find that in the official scheme sources I cover. "
     "Try asking about expense ratio, exit load, minimum SIP, lock-in period, "
-    "riskometer, benchmark, or statement downloads for one of the 10 HDFC "
-    "schemes."
+    "riskometer, benchmark, returns, or scheme documents for one of the "
+    "covered HDFC funds."
 )
 
 

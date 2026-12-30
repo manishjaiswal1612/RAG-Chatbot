@@ -3,7 +3,7 @@ import pytest
 
 from chatbot import validator
 
-URL = "https://www.indmoney.com/mutual-funds/hdfc-flexi-cap-fund-direct-plan-growth-option-3184"
+URL = "https://www.hdfcfund.com/explore/mutual-funds/hdfc-flexi-cap-fund/direct"
 HITS = [{
     "score": 0.9, "chunk_text": "...", "source_url": URL,
     "scheme_name": "HDFC Flexi Cap Fund", "field_label": "Expense ratio",

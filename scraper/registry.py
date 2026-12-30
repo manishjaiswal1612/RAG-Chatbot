@@ -91,6 +91,15 @@ def seed_registry(db_path: Path | None = None) -> None:
                 " WHERE url = ? AND (scheme_name IS NULL OR scheme_name = '')",
                 (_pretty_name(s["scheme_id"]), s["url"]),
             )
+        # config.SCHEMES is authoritative: deactivate URLs no longer listed
+        # so stale sources stop being fetched/cited after a corpus change.
+        urls = [s["url"] for s in config.SCHEMES]
+        if urls:
+            conn.execute(
+                "UPDATE sources_registry SET allowed = 0"
+                f" WHERE url NOT IN ({','.join('?' * len(urls))})",
+                urls,
+            )
 
 
 def get_allowed_sources() -> list[sqlite3.Row]:

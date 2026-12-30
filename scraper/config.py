@@ -16,29 +16,19 @@ DATA_DIR = Path(os.getenv("SCRAPER_DATA_DIR", BASE_DIR / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 # --- Source registry -------------------------------------------------------
-# The 10 curated INDMoney scheme pages (rag_architecture.md §2.2).
+# The 5 curated HDFC fund pages (hdfcfund.com official scheme pages).
 # scheme_id is derived from the URL slug; category is informational.
 SCHEMES: list[dict] = [
     {"scheme_id": "hdfc-elss-tax-saver-fund", "category": "ELSS",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth-option"},
-    {"scheme_id": "hdfc-retirement-savings-fund-equity-plan", "category": "Retirement",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-retirement-savings-fund-equity-plan-direct-plan-5653"},
-    {"scheme_id": "hdfc-large-cap-fund", "category": "Large-cap",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-large-cap-fund-direct-plan-growth-option-2989"},
-    {"scheme_id": "hdfc-nifty-50-index-fund", "category": "Index",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-nifty-50-index-fund-direct-plan-5532"},
-    {"scheme_id": "hdfc-focused-fund", "category": "Focused",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-focused-fund-direct-plan-growth-option-2795"},
+     "url": "https://www.hdfcfund.com/explore/mutual-funds/hdfc-elss-tax-saver-fund/direct"},
     {"scheme_id": "hdfc-flexi-cap-fund", "category": "Flexi-cap",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-flexi-cap-fund-direct-plan-growth-option-3184"},
+     "url": "https://www.hdfcfund.com/explore/mutual-funds/hdfc-flexi-cap-fund/direct"},
     {"scheme_id": "hdfc-mid-cap-fund", "category": "Mid-cap",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-mid-cap-fund-direct-plan-growth-option-3097"},
-    {"scheme_id": "hdfc-corporate-bond-fund", "category": "Debt",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-corporate-bond-fund-direct-plan-growth-option-228"},
-    {"scheme_id": "hdfc-gold-etf-fund-of-fund", "category": "Commodity FoF",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-gold-etf-fund-of-fund-direct-plan-growth-5359"},
-    {"scheme_id": "hdfc-childrens-fund", "category": "Solution-oriented",
-     "url": "https://www.indmoney.com/mutual-funds/hdfc-childrens-fund-direct-plan-1000824"},
+     "url": "https://www.hdfcfund.com/explore/mutual-funds/hdfc-mid-cap-fund/direct"},
+    {"scheme_id": "hdfc-focused-fund", "category": "Focused",
+     "url": "https://www.hdfcfund.com/explore/mutual-funds/hdfc-focused-fund/direct"},
+    {"scheme_id": "hdfc-small-cap-fund", "category": "Small-cap",
+     "url": "https://www.hdfcfund.com/explore/mutual-funds/hdfc-small-cap-fund/direct"},
 ]
 
 # --- Storage ---------------------------------------------------------------
@@ -64,10 +54,7 @@ EMBEDDING_API_KEY = os.getenv("OPENAI_API_KEY", "")
 FETCH_TIMEOUT_MS = int(os.getenv("FETCH_TIMEOUT_MS", "45000"))
 FETCH_RETRIES = int(os.getenv("FETCH_RETRIES", "3"))
 FETCH_BACKOFF_S = float(os.getenv("FETCH_BACKOFF_S", "2.0"))
-USER_AGENT = os.getenv(
-    "SCRAPER_USER_AGENT",
-    "MF-FaqBot-Scraper/1.0 (+facts-only FAQ assistant; contact: repo owner)",
-)
+USER_AGENT = os.getenv("SCRAPER_USER_AGENT", "")  # empty = Playwright default
 
 # --- Chunking --------------------------------------------------------------
 CHUNK_TOKEN_BUDGET = int(os.getenv("CHUNK_TOKEN_BUDGET", "450"))

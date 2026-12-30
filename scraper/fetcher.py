@@ -1,6 +1,6 @@
 """Fetcher: retrieve fully-rendered DOM for each registered URL.
 
-INDMoney pages are JS-heavy, so we use Playwright (headless Chromium).
+Fund pages are JS-heavy, so we use Playwright (headless Chromium).
 Falls back gracefully per-URL: a failed page keeps its previous chunks.
 """
 from __future__ import annotations
@@ -32,10 +32,10 @@ def fetch_all(urls: list[str]) -> list[FetchResult]:
     results: list[FetchResult] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context(
-            user_agent=config.USER_AGENT,
-            viewport={"width": 1366, "height": 900},
-        )
+        ctx_kwargs = {"viewport": {"width": 1366, "height": 900}}
+        if config.USER_AGENT:
+            ctx_kwargs["user_agent"] = config.USER_AGENT
+        context = browser.new_context(**ctx_kwargs)
         page = context.new_page()
         for url in urls:
             results.append(_fetch_one(page, url))
@@ -48,6 +48,12 @@ def _fetch_one(page, url: str) -> FetchResult:
     for attempt in range(1, config.FETCH_RETRIES + 1):
         try:
             resp = page.goto(url, wait_until="networkidle", timeout=config.FETCH_TIMEOUT_MS)
+            # Wait for the __NEXT_DATA__ blob — JS-heavy pages can pass
+            # networkidle while still serving a partial shell.
+            try:
+                page.wait_for_selector("script#__NEXT_DATA__", timeout=15000)
+            except Exception:  # noqa: BLE001 - DOM-fallback pages may lack it
+                pass
             # Give client-side hydration a moment to render fact sections.
             page.wait_for_timeout(1500)
             html = page.content()

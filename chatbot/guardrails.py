@@ -113,7 +113,7 @@ def contains_pii(text: str) -> str | None:
 
 
 def _mentions_uncovered_scheme(message: str) -> bool:
-    """True if the query names a scheme/AMC outside the 10-scheme corpus."""
+    """True if the query names a scheme/AMC outside the covered corpus."""
     if OTHER_AMC_RE.search(message):
         return True
     if schemes.match_scheme(message):

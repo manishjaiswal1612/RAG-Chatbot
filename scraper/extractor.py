@@ -1,8 +1,10 @@
 """Extractor: rendered DOM / __NEXT_DATA__ JSON -> normalized scheme document.
 
-Primary path: INDMoney embeds a `__NEXT_DATA__` JSON blob with structured
-fund data (fund_overview.info fact fields, static_content.faqs Q&A,
-risk_meter, about text). This is far more reliable than DOM scraping.
+Primary paths (both sites embed a `__NEXT_DATA__` JSON blob):
+- hdfcfund.com: pageProps.singleFundResponse.data (Overview facts,
+  managers, performance, FAQs, fund documents, product labelling)
+- INDMoney (legacy): fund_overview.info fact fields, static_content.faqs
+  Q&A, risk_meter, about text
 
 Fallback path: generic DOM section/label:value extraction if the JSON
 blob is absent (page structure change).
@@ -197,6 +199,192 @@ def _extract_from_next_data(html: str, meta: dict) -> SchemeDoc | None:
     )
 
 
+# ---------------------------------------------------- HDFC fund pages (JSON)
+def _html_to_text(fragment: str) -> str:
+    """HTML fragment -> clean text (drops style/script blocks too)."""
+    if not fragment:
+        return ""
+    frag = BeautifulSoup(fragment, "html.parser")
+    for tag in frag.find_all(["style", "script"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", frag.get_text(" ", strip=True)).strip()
+
+
+def _hdfc_details(d: dict):
+    return d.get("details") or []
+
+
+def _find_hdfc_detail(d: dict, *keys: str) -> dict | None:
+    for item in _hdfc_details(d):
+        if isinstance(item, dict) and any(k in item for k in keys):
+            return item
+    return None
+
+
+def _parse_as_on(text: str) -> str | None:
+    m = re.search(r"as on\s+([A-Za-z]+\s+\d{1,2},?\s+\d{4})", text or "")
+    if not m:
+        return None
+    from datetime import datetime
+    raw = m.group(1).replace(",", "").strip()
+    try:
+        return datetime.strptime(raw, "%B %d %Y").date().isoformat()
+    except ValueError:
+        return m.group(1)[:40]
+
+
+def _add_hdfc_field(sec: Section, label: str, value, max_len: int = 800) -> None:
+    if value is None:
+        return
+    v = _html_to_text(str(value)) if "<" in str(value) else re.sub(r"\s+", " ", str(value)).strip()
+    if v and v.lower() not in ("none", "null", "n/a", "-"):
+        sec.fields.append(FactField(label=label, value=v[:max_len]))
+
+
+def _extract_from_hdfc(html: str, meta: dict) -> SchemeDoc | None:
+    """hdfcfund.com: __NEXT_DATA__ -> pageProps.singleFundResponse.data."""
+    soup = BeautifulSoup(html, "html.parser")
+    tag = soup.find("script", id="__NEXT_DATA__")
+    if not tag or not tag.string:
+        return None
+    try:
+        data = json.loads(tag.string)
+        d = data["props"]["pageProps"]["singleFundResponse"]["data"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(d, dict) or "details" not in d:
+        return None
+
+    sections: list[Section] = []
+
+    # --- Fund Overview (structured fact fields) ---
+    ov_item = _find_hdfc_detail(d, "Overview")
+    ov = (ov_item or {}).get("Overview") or {}
+    od = ov.get("data") or {} if isinstance(ov, dict) else {}
+    facts = Section(heading="Fund Overview")
+    aum = f"{od.get('aum', '')} {od.get('aumAsMonth', '')}".strip()
+    _add_hdfc_field(facts, "AUM (INR crore)", aum)
+    _add_hdfc_field(facts, "Inception Date", od.get("inceptionDate"))
+    _add_hdfc_field(facts, "Expense Ratio - Direct Plan (%)", od.get("terDirecct"))
+    _add_hdfc_field(facts, "Expense Ratio - Regular Plan (%)", od.get("terRegular"))
+    _add_hdfc_field(facts, "Minimum SIP (INR)", od.get("minimumSip"))
+    _add_hdfc_field(facts, "Exit Load", od.get("exitLoad"), max_len=1200)
+    _add_hdfc_field(facts, "Lock-in Period", od.get("lockInValue"))
+    _add_hdfc_field(facts, "Entry Load", od.get("entryLoadValue"))
+    risk = od.get("risk") or []
+    if risk and isinstance(risk[0], dict) and risk[0].get("name"):
+        _add_hdfc_field(facts, "Riskometer", risk[0]["name"])
+    if od.get("benchmark"):
+        _add_hdfc_field(facts, "Benchmark", ", ".join(map(str, od["benchmark"])))
+    _add_hdfc_field(facts, "Suggested For", od.get("suggestedFor"))
+    if od.get("sutiableFor"):
+        _add_hdfc_field(facts, "Suitable For", ", ".join(map(str, od["sutiableFor"])))
+    if od.get("isActive"):
+        _add_hdfc_field(facts, "Plan Active", od["isActive"])
+    if facts.fields:
+        sections.append(facts)
+
+    # --- Fund Manager(s) ---
+    mgr_item = _find_hdfc_detail(d, "managers")
+    if mgr_item:
+        sec = Section(heading="Fund Manager")
+        for key in ("managers", "overseasManagers"):
+            for m in mgr_item.get(key) or []:
+                if not isinstance(m, dict):
+                    continue
+                name = (m.get("managerName") or "").strip()
+                desig = (m.get("desgination") or m.get("designation") or "").strip()
+                since = (m.get("since") or "").strip()
+                info = _html_to_text(m.get("information") or "")[:600]
+                label = name or "Fund Manager"
+                value = " ".join(x for x in (desig, since) if x)
+                if info:
+                    value = f"{value}. {info}".strip(" .")
+                if label:
+                    sec.fields.append(FactField(label=label, value=value[:800]))
+        if sec.fields:
+            sections.append(sec)
+
+    # --- Performance (annualized returns) ---
+    perf_item = _find_hdfc_detail(d, "performanceData")
+    pd = (perf_item or {}).get("performanceData")
+    page_updated = None
+    if isinstance(pd, dict):
+        sec = Section(heading="Performance")
+        for key, label in (("annulaisedPer", "Fund Return"),
+                           ("benchmarkPer", "Benchmark Return")):
+            for row in pd.get(key) or []:
+                yr, val = row.get("year"), row.get("value")
+                if yr and val:
+                    sec.fields.append(FactField(
+                        label=f"{label} - {yr}", value=str(val)))
+        if sec.fields:
+            sections.append(sec)
+        page_updated = _parse_as_on(pd.get("bottomInfo") or "")
+
+    # --- Fund Documents (SID / KIM / factsheet / presentation links) ---
+    doc_item = _find_hdfc_detail(d, "values", "schemeSummaryFiles")
+    if doc_item:
+        lines = []
+        for v in doc_item.get("values") or []:
+            if isinstance(v, dict) and v.get("url"):
+                lines.append(f"{v.get('description') or 'Document'}: {v['url']}")
+        if lines:
+            sections.append(Section(
+                heading="Fund Documents",
+                body=" | ".join(lines)[:MAX_BODY_CHARS]))
+
+    # --- FAQs ---
+    faq_item = _find_hdfc_detail(d, "faqs")
+    if faq_item:
+        sec = Section(heading="Frequently Asked Questions")
+        for f in faq_item.get("faqs") or []:
+            if not isinstance(f, dict):
+                continue
+            q = (f.get("title") or "").strip()
+            a = _html_to_text(f.get("description") or "")[:1500]
+            if q and a:
+                sec.fields.append(FactField(label=q, value=a))
+        if sec.fields:
+            sections.append(sec)
+
+    # --- About / suitability prose ---
+    meta_d = d.get("meta") or {}
+    about = _html_to_text(meta_d.get("fundDescription") or "")[:MAX_BODY_CHARS]
+    bodies = [about] if about else []
+    pl_item = _find_hdfc_detail(d, "productLabelling")
+    if pl_item:
+        pl = _html_to_text((pl_item.get("productLabelling") or {}).get("values") or "")
+        if pl:
+            bodies.append(f"Product Labelling: {pl}")
+    if bodies:
+        sections.append(Section(heading="About the Fund", body=" ".join(bodies)[:MAX_BODY_CHARS]))
+
+    if not sections:
+        return None
+
+    scheme_name = (meta_d.get("fundTitle") or (d.get("banner") or {}).get("name")
+                   or meta.get("scheme_name") or meta["scheme_id"])[:160]
+
+    canonical = json.dumps(
+        {"n": scheme_name, "u": meta["url"], "s": [
+            {"h": s.heading,
+             "f": [(f.label, f.value) for f in s.fields],
+             "b": s.body[:MAX_BODY_CHARS]}
+            for s in sections]},
+        sort_keys=True, ensure_ascii=False,
+    )
+    return SchemeDoc(
+        scheme_id=meta["scheme_id"],
+        source_url=meta["url"],
+        scheme_name=scheme_name,
+        category=meta.get("category", ""),
+        page_updated=page_updated or _find_page_updated(soup),
+        sections=sections,
+        content_hash=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+    )
+
+
 # --------------------------------------------------------- fallback: DOM path
 def _pick_content_root(soup: BeautifulSoup):
     for sel in CONTENT_SELECTORS:
@@ -298,6 +486,9 @@ def _extract_from_dom(html: str, meta: dict) -> SchemeDoc:
 def extract(html: str, meta: dict) -> SchemeDoc:
     """meta: {scheme_id, url, scheme_name?, category}."""
     doc = _extract_from_next_data(html, meta)
+    if doc is not None:
+        return doc
+    doc = _extract_from_hdfc(html, meta)
     if doc is not None:
         return doc
     return _extract_from_dom(html, meta)
