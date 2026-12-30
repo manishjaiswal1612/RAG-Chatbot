@@ -21,3 +21,6 @@ Thumbs.db
 
 # Local tool config
 .devin/config.local.json
+
+# Office lock files
+~$*
