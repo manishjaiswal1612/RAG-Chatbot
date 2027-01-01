@@ -11,7 +11,7 @@ import sqlite3
 
 from pymilvus import MilvusClient
 
-from . import config, schemes, store
+from . import config, schemes
 
 _client = None
 
@@ -51,15 +51,15 @@ def allowed_source_urls() -> set[str]:
         conn.close()
 
 
-def _scheme_filter(query: str, thread_id: str) -> str | None:
+def _scheme_filter(query: str, history: list[dict]) -> str | None:
     """Resolve which scheme the query refers to (explicit or from history)."""
     sid = schemes.match_scheme(query)
     if sid:
         return sid
     # Follow-ups: check recent turns for a scheme hint (either role — the
     # assistant's answer names the scheme, but a user may restate it).
-    for turn in reversed(store.get_history(thread_id, limit=4)):
-        sid = schemes.match_scheme(turn["content"])
+    for turn in reversed(history[-8:]):
+        sid = schemes.match_scheme(turn.get("content", ""))
         if sid:
             return sid
     return None
@@ -78,12 +78,12 @@ _PRONOUN_RE = re.compile(
 )
 
 
-def _rewrite_query(query: str, thread_id: str) -> str:
+def _rewrite_query(query: str, history: list[dict]) -> str:
     """Resolve anaphora for follow-ups: 'what about its exit load?' needs
-    the scheme from thread history to retrieve correctly."""
+    the scheme from conversation context to retrieve correctly."""
     if not _PRONOUN_RE.search(query):
         return query
-    sid = _scheme_filter("", thread_id)  # history-only lookup
+    sid = _scheme_filter("", history)  # history-only lookup
     if not sid:
         return query
     # Find the scheme's display name from registry for a natural rewrite.
@@ -100,15 +100,16 @@ def _rewrite_query(query: str, thread_id: str) -> str:
     return query
 
 
-def retrieve(query: str, thread_id: str) -> list[dict]:
+def retrieve(query: str, history: list[dict] | None = None) -> list[dict]:
     """Return scored chunks above the relevance threshold (may be empty)."""
-    embed_text = _rewrite_query(query, thread_id)
+    history = history or []
+    embed_text = _rewrite_query(query, history)
     vector = _embed(embed_text)
     res = _get_client().search(
         collection_name=config.ZILLIZ_COLLECTION,
         data=[vector],
         limit=config.RETRIEVAL_TOP_K,
-        filter=_filter_expr(_scheme_filter(query, thread_id)),
+        filter=_filter_expr(_scheme_filter(query, history)),
         output_fields=OUTPUT_FIELDS,
     )
     hits = []

@@ -8,4 +8,5 @@ export type UiMessage = {
   intent?: string;
   disclaimer?: string;
   isError?: boolean;
+  excludeFromHistory?: boolean;
 };

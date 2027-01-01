@@ -1,11 +1,9 @@
 """FastAPI chat service.
 
 Endpoints:
-  GET  /                         -> serves the built Next.js frontend when available
-  GET  /api/threads              -> list threads
-  POST /api/threads              -> create thread
-  GET  /api/threads/{id}/messages -> history
-  POST /api/chat                 -> {thread_id, message} -> answer payload
+  GET  /                    -> serves the built Next.js frontend when available
+  GET  /api/coverage        -> corpus coverage counts
+  POST /api/chat            -> {message, history?} -> answer payload
 """
 from __future__ import annotations
 
@@ -13,13 +11,15 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import sqlite3
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import config, pipeline, store
+from . import config, pipeline
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_OUT = BASE_DIR / "frontend" / "out"
@@ -55,9 +55,14 @@ app.add_middleware(
 )
 
 
+class HistoryMessage(BaseModel):
+    role: str
+    content: str = Field(max_length=4000)
+
+
 class ChatRequest(BaseModel):
-    thread_id: str
     message: str
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=20)
 
 
 @app.get("/")
@@ -70,19 +75,26 @@ def index():
     }
 
 
-@app.get("/api/threads")
-def threads():
-    return {"threads": store.list_threads()}
-
-
-@app.post("/api/threads")
-def new_thread():
-    return {"thread_id": store.create_thread()}
-
-
-@app.get("/api/threads/{thread_id}/messages")
-def messages(thread_id: str):
-    return {"thread_id": thread_id, "messages": store.get_history(thread_id, limit=200)}
+@app.get("/api/coverage")
+def coverage():
+    if not config.REGISTRY_DB.exists():
+        return {"schemes": 0, "sources": 0, "indexed_chunks": 0,
+                "last_updated": None}
+    conn = sqlite3.connect(config.REGISTRY_DB)
+    try:
+        row = conn.execute(
+            "SELECT COUNT(DISTINCT scheme_id), COUNT(*),"
+            " COALESCE(SUM(chunk_count), 0), MAX(last_crawled)"
+            " FROM sources_registry WHERE allowed = 1"
+        ).fetchone()
+        return {
+            "schemes": row[0],
+            "sources": row[1],
+            "indexed_chunks": row[2],
+            "last_updated": row[3],
+        }
+    finally:
+        conn.close()
 
 
 @app.post("/api/chat")
@@ -91,8 +103,12 @@ def chat(req: ChatRequest):
         raise HTTPException(400, "empty message")
     if len(req.message) > 2000:
         raise HTTPException(400, "message too long")
+    history = [
+        {"role": turn.role, "content": turn.content}
+        for turn in req.history
+    ]
     try:
-        return pipeline.answer(req.thread_id, req.message.strip())
+        return pipeline.answer(req.message.strip(), history)
     except Exception as e:  # noqa: BLE001 - surface safe error to client
         raise HTTPException(500, f"pipeline error: {type(e).__name__}") from e
 

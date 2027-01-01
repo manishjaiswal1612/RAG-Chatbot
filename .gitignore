@@ -5,6 +5,8 @@ __pycache__/
 
 # Runtime data (registry db, chat db, local qdrant, audit log, debug dumps)
 data/
+!frontend/src/data/
+!frontend/src/data/**
 *.db
 *.log
 

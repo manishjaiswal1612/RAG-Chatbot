@@ -93,13 +93,13 @@ Details: chunking_embedding_architecture.md
 ## Project layout
 
 ```
-chatbot/    Stage 0-3 pipeline + FastAPI app + thread store
+chatbot/    Stage 0-3 pipeline + FastAPI app
 scraper/    Ingestion service (fetch/extract/chunk/embed/index/runner)
 frontend/   Next.js dark-themed chat UI (App Router + Tailwind)
 tests/      Unit tests (pytest) — guardrails, chunker, validator
 evals/      Golden-set regression harness (20 cases)
 .github/    Scheduled scrape workflow
-data/       Runtime artifacts (registry.db, chat.db) — gitignored
+data/       Runtime artifacts (registry.db and other local state) — gitignored
 ```
 
 ## Disclaimer snippet
@@ -108,6 +108,13 @@ data/       Runtime artifacts (registry.db, chat.db) — gitignored
 
 Displayed persistently in the UI header; enforced by guardrails
 (classifier + refusal templates) and Stage-3 answer linting.
+
+## Chat history
+
+Chats are ephemeral by design. The UI can keep multiple session-only
+threads in browser memory and sends only the recent turns needed for
+follow-up context with each `/api/chat` request. The API does not persist
+threads or messages, and refreshing the page clears them.
 
 ## Known limitations
 

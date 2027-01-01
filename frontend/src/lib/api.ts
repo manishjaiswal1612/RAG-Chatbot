@@ -2,14 +2,7 @@ const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ??
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
-export type ThreadSummary = {
-  thread_id: string;
-  title: string | null;
-  created_at: string;
-  last_message: string | null;
-};
-
-export type StoredMessage = {
+export type ChatHistoryMessage = {
   role: "user" | "assistant";
   content: string;
 };
@@ -21,6 +14,13 @@ export type ChatResponse = {
   declined?: boolean;
   intent?: string;
   disclaimer?: string;
+};
+
+export type Coverage = {
+  schemes: number;
+  sources: number;
+  indexed_chunks: number;
+  last_updated: string | null;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -47,23 +47,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function listThreads() {
-  return request<{ threads: ThreadSummary[] }>("/api/threads");
+export function getCoverage() {
+  return request<Coverage>("/api/coverage");
 }
 
-export function createThread() {
-  return request<{ thread_id: string }>("/api/threads", { method: "POST" });
-}
-
-export function getMessages(threadId: string) {
-  return request<{ thread_id: string; messages: StoredMessage[] }>(
-    `/api/threads/${encodeURIComponent(threadId)}/messages`,
-  );
-}
-
-export function sendChat(threadId: string, message: string) {
+export function sendChat(message: string, history: ChatHistoryMessage[]) {
   return request<ChatResponse>("/api/chat", {
     method: "POST",
-    body: JSON.stringify({ thread_id: threadId, message }),
+    body: JSON.stringify({ message, history }),
   });
 }

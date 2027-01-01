@@ -4,22 +4,67 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/Composer";
 import { Header } from "@/components/Header";
 import { MessageList } from "@/components/MessageList";
-import { Sidebar } from "@/components/Sidebar";
-import {
-  createThread,
-  getMessages,
-  listThreads,
-  sendChat,
-  type ThreadSummary,
-} from "@/lib/api";
+import { Sidebar, type SessionThread } from "@/components/Sidebar";
+import { sendChat, type ChatHistoryMessage } from "@/lib/api";
 import type { UiMessage } from "@/types";
 
-const THREAD_STORAGE_KEY = "mf_thread_id";
+const MAX_HISTORY_MESSAGES = 6;
+const EMPTY_MESSAGES: UiMessage[] = [];
 let localId = 0;
+
+type SessionState = {
+  activeId: string;
+  conversations: Record<string, UiMessage[]>;
+};
 
 function nextId(prefix: string) {
   localId += 1;
   return `${prefix}-${Date.now()}-${localId}`;
+}
+
+function createSession(): SessionState {
+  return { activeId: nextId("thread"), conversations: {} };
+}
+
+function appendMessage(
+  session: SessionState,
+  conversationId: string,
+  message: UiMessage,
+): SessionState {
+  const existing = session.conversations[conversationId] ?? [];
+  return {
+    ...session,
+    conversations: {
+      ...session.conversations,
+      [conversationId]: [...existing, message],
+    },
+  };
+}
+
+function excludeMessage(
+  session: SessionState,
+  conversationId: string,
+  messageId: string,
+): SessionState {
+  const messages = session.conversations[conversationId] ?? [];
+  return {
+    ...session,
+    conversations: {
+      ...session.conversations,
+      [conversationId]: messages.map((message) =>
+        message.id === messageId ? { ...message, excludeFromHistory: true } : message,
+      ),
+    },
+  };
+}
+
+function threadTitle(messages: UiMessage[]) {
+  const firstUser = messages.find((message) => message.role === "user");
+  return firstUser ? firstUser.content.slice(0, 60) : "New chat";
+}
+
+function lastMessage(messages: UiMessage[]) {
+  return messages.at(-1)?.content ?? null;
 }
 
 function errorMessage(error: unknown) {
@@ -27,62 +72,21 @@ function errorMessage(error: unknown) {
 }
 
 export function ChatApp() {
-  const [threads, setThreads] = useState<ThreadSummary[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [session, setSession] = useState<SessionState>(createSession);
   const [input, setInput] = useState("");
-  const [isLoadingThreads, setIsLoadingThreads] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const refreshThreads = useCallback(async () => {
-    try {
-      const data = await listThreads();
-      setThreads(data.threads);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setIsLoadingThreads(false);
-    }
-  }, []);
+  const messages = session.conversations[session.activeId] ?? EMPTY_MESSAGES;
 
-  const loadThread = useCallback(async (threadId: string) => {
-    setActiveThreadId(threadId);
-    sessionStorage.setItem(THREAD_STORAGE_KEY, threadId);
-    setMessages([]);
-    setError(null);
-    try {
-      const data = await getMessages(threadId);
-      setMessages(
-        data.messages.map((message, index) => ({
-          id: `stored-${threadId}-${index}`,
-          role: message.role,
-          content: message.content,
-        })),
-      );
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function init() {
-      await refreshThreads();
-      if (cancelled) return;
-      const storedThreadId = sessionStorage.getItem(THREAD_STORAGE_KEY);
-      if (storedThreadId) {
-        await loadThread(storedThreadId);
-      }
-    }
-
-    void init();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadThread, refreshThreads]);
+  const threads: SessionThread[] = Object.entries(session.conversations)
+    .map(([id, conversationMessages]) => ({
+      id,
+      title: threadTitle(conversationMessages),
+      lastMessage: lastMessage(conversationMessages),
+    }))
+    .sort((a, b) => b.id.localeCompare(a.id));
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -93,27 +97,31 @@ export function ChatApp() {
       const text = (presetText ?? input).trim();
       if (!text || isSending) return;
 
+      const conversationId = session.activeId;
+      const history: ChatHistoryMessage[] = messages
+        .filter(
+          (message) =>
+            !message.isError && !message.declined && !message.excludeFromHistory,
+        )
+        .slice(-MAX_HISTORY_MESSAGES)
+        .map(({ role, content }) => ({ role, content }));
+
+      const userMessageId = nextId("user");
       setError(null);
       setInput("");
-      setMessages((current) => [
-        ...current,
-        { id: nextId("user"), role: "user", content: text },
-      ]);
+      setSession((current) =>
+        appendMessage(current, conversationId, {
+          id: userMessageId,
+          role: "user",
+          content: text,
+        }),
+      );
       setIsSending(true);
 
       try {
-        let threadId = activeThreadId;
-        if (!threadId) {
-          const created = await createThread();
-          threadId = created.thread_id;
-          setActiveThreadId(threadId);
-          sessionStorage.setItem(THREAD_STORAGE_KEY, threadId);
-        }
-
-        const response = await sendChat(threadId, text);
-        setMessages((current) => [
-          ...current,
-          {
+        const response = await sendChat(text, history);
+        setSession((current) =>
+          appendMessage(current, conversationId, {
             id: nextId("assistant"),
             role: "assistant",
             content: response.answer,
@@ -122,47 +130,45 @@ export function ChatApp() {
             declined: response.declined,
             intent: response.intent,
             disclaimer: response.disclaimer,
-          },
-        ]);
-        void refreshThreads();
+          }),
+        );
+        if (response.declined) {
+          setSession((current) =>
+            excludeMessage(current, conversationId, userMessageId),
+          );
+        }
       } catch (err) {
         const detail = errorMessage(err);
         setError(detail);
-        setMessages((current) => [
-          ...current,
-          {
+        setSession((current) =>
+          appendMessage(current, conversationId, {
             id: nextId("error"),
             role: "assistant",
             content: `Something went wrong: ${detail}`,
             isError: true,
-          },
-        ]);
+          }),
+        );
+        setSession((current) =>
+          excludeMessage(current, conversationId, userMessageId),
+        );
       } finally {
         setIsSending(false);
       }
     },
-    [activeThreadId, input, isSending, refreshThreads],
+    [input, isSending, messages, session.activeId],
   );
 
-  const startNewChat = useCallback(async () => {
+  const startNewChat = useCallback(() => {
+    setSession((current) => ({ ...current, activeId: nextId("thread") }));
+    setInput("");
     setError(null);
-    try {
-      const created = await createThread();
-      await loadThread(created.thread_id);
-      void refreshThreads();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, [loadThread, refreshThreads]);
+  }, []);
 
-  const selectThread = useCallback(
-    (threadId: string) => {
-      if (threadId !== activeThreadId) {
-        void loadThread(threadId);
-      }
-    },
-    [activeThreadId, loadThread],
-  );
+  const selectThread = useCallback((threadId: string) => {
+    setSession((current) =>
+      current.activeId === threadId ? current : { ...current, activeId: threadId },
+    );
+  }, []);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#060913] text-slate-100">
@@ -184,8 +190,7 @@ export function ChatApp() {
       <div className="flex min-h-0 flex-1">
         <Sidebar
           threads={threads}
-          activeThreadId={activeThreadId}
-          isLoading={isLoadingThreads}
+          activeThreadId={session.activeId}
           onNewChat={startNewChat}
           onSelectThread={selectThread}
         />

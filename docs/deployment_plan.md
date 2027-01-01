@@ -10,7 +10,7 @@ User ──► Vercel (Next.js static export, frontend/)
             │  pymilvus ──► Zilliz Cloud (mf_faq_chunks)
             │  fastembed/ONNX (local bge-small-en-v1.5, query embedding)
             │  LLM_PROVIDER=gemini ──► Google Gemini API
-            │  SQLite: chat.db (threads/messages) + registry.db (source allowlist)
+            │  SQLite: registry.db (source allowlist); chat history is not persisted
             ▲
 GitHub Actions (.github/workflows/daily-scrape.yml, 09:15 IST daily)
             │  Playwright fetch → extract → chunk → embed → upsert Zilliz
@@ -68,16 +68,13 @@ lifespan calls `scraper.registry.seed_registry(db_path=config.REGISTRY_DB)`
 — a static INSERT OR IGNORE of the 5 curated schemes, no network needed.
 If you override `REGISTRY_DB_PATH`, the seed follows it automatically.
 
-### 2.3 `chat.db` persistence decision
+### 2.3 Chat history is ephemeral
 
-`chatbot/store.py` uses SQLite at `CHAT_DB_PATH` (default `./data/chat.db`).
-Render's free/starter instances have an **ephemeral filesystem** — every
-deploy or restart wipes chat history. Options:
-
-- **Accept it** for a demo (threads reset on redeploy).
-- **Render paid instance + persistent disk** mounted at e.g. `/var/data`,
-  with `CHAT_DATA_DIR=/var/data` (disk must be attached to the service).
-- **Later:** migrate `store.py` to Postgres (Neon/Supabase/Render PG).
+The chat API is stateless: `POST /api/chat` accepts the current message plus
+the recent turns the browser needs for follow-up context, and does not write
+threads or messages to `chat.db`. No persistent disk or Postgres migration is
+required for chat history. `data/chat.db` may still exist from older versions,
+but the current service does not read or write it.
 
 ### 2.4 Instance sizing — free tier is viable via fastembed/ONNX
 
@@ -92,8 +89,8 @@ Trade-offs of the free tier:
   request takes ~30–60 s while the ONNX model loads (and ~30 s extra on
   a fresh deploy while the ~130 MB model downloads to the ephemeral
   filesystem).
-- **No persistent disk on free** → `chat.db` resets on every deploy
-  (see §2.3).
+- **No persistent disk needed for chat history** — the API is stateless and
+  `registry.db` is reseeded at startup (see §2.2–2.3).
 - The embedding provider **must stay `local`** — vectors must match the
   384-dim bge model used by the scraper at ingestion time. Do not switch
   the backend to OpenAI embeddings without re-ingesting the corpus with
@@ -161,7 +158,7 @@ the GitHub repo, then set:
   ```
   (registry seeding happens automatically in the app lifespan — §2.2)
 - **Instance type:** Free is sufficient (fastembed/ONNX) — see §2.4
-- **Health Check Path:** `/api/threads` (returns 200 JSON)
+- **Health Check Path:** `/api/coverage` (returns 200 JSON)
 
 ### 4.2 Environment variables (Render → Environment)
 
@@ -176,7 +173,6 @@ the GitHub repo, then set:
 | `LOCAL_EMBEDDING_MODEL`/`EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | default OK |
 | `CORS_ORIGINS` | `https://<app>.vercel.app` | yes |
 | `CORS_ORIGIN_REGEX` | e.g. `https://.*\.vercel\.app` for preview deploys | optional |
-| `CHAT_DATA_DIR` | `/var/data` only if a persistent disk is attached | optional |
 | `RETRIEVAL_TOP_K` / `RELEVANCE_THRESHOLD` / `HISTORY_TURNS` | defaults (5 / 0.55 / 3) | optional |
 
 Note: Render injects `PORT`; the start command uses `$PORT`.
@@ -184,11 +180,10 @@ Note: Render injects `PORT`; the start command uses `$PORT`.
 ### 4.3 Verify backend
 
 ```bash
-curl https://<service>.onrender.com/api/threads          # {"threads": []}
-curl -X POST https://<service>.onrender.com/api/threads  # -> thread_id
+curl https://<service>.onrender.com/api/coverage          # coverage counts JSON
 curl -X POST https://<service>.onrender.com/api/chat \
   -H 'Content-Type: application/json' \
-  -d '{"thread_id":"<id>","message":"What is the expense ratio of HDFC Flexi Cap?"}'
+  -d '{"message":"What is the expense ratio of HDFC Flexi Cap?"}'
 # expect: answer + citation_url + footer (NOT the declined not-found reply)
 ```
 
@@ -215,7 +210,8 @@ check §2.2.
 
 ### 5.2 Verify frontend
 
-- Open `https://<app>.vercel.app` → new chat works, sidebar lists threads.
+- Open `https://<app>.vercel.app` → new chat works; the sidebar lists
+  session-only threads and shows the privacy note. Refreshing clears them.
 - Browser devtools → Network: `/api/*` calls go to the Render URL, no
   CORS errors in Console.
 - Send "What is the expense ratio of HDFC Flexi Cap?" → answer with
@@ -228,13 +224,13 @@ check §2.2.
 - [ ] GitHub Actions secret `ZILLIZ_URI`/`ZILLIZ_TOKEN` set; manual
       "Daily corpus scrape" run green; `data/audit.log` artifact present
       with `run_end ... failures=0`
-- [ ] Render `/api/threads` returns 200; `/api/chat` returns a real
+- [ ] Render `/api/coverage` returns 200; `/api/chat` returns a real
       answer with `citation_url` (not the declined template)
-- [ ] Vercel UI loads, threads persist across reload **if** a persistent
-      disk was configured (otherwise they reset on redeploy — expected)
+- [ ] Vercel UI loads; refreshing the page clears the visible conversation
+      because chat history is intentionally not persisted
 - [ ] CORS: no browser console errors when the Vercel origin calls Render
 - [ ] Follow-up anaphora works: ask about a scheme, then "what about its
-      exit load?" in the same thread
+      exit load?" in the same browser session
 
 ---
 
@@ -244,7 +240,7 @@ check §2.2.
 |---|---|
 | Scraper run logs | GitHub Actions run log (stdout) + `data/audit.log` artifact (JSONL phases) |
 | Backend logs | Render dashboard → service → Logs (uvicorn access + errors) |
-| Backend health | Render health check `/api/threads`; free tier cold starts ~50 s on first request |
+| Backend health | Render health check `/api/coverage`; free tier cold starts ~50 s on first request |
 | Corpus freshness | Zilliz `fetched_at`/`page_updated` in citations; `sources_registry.last_crawled` in `registry.db` |
 | Redeploys | Vercel: push to `main` auto-deploys; Render: auto-deploy on push if enabled |
 | Rollback | Vercel: promote previous deployment; Render: rollback to previous deploy; corpus: re-run scraper `--force` |
@@ -252,8 +248,8 @@ check §2.2.
 
 ### Known limitations to revisit later
 
-- **Chat history is ephemeral** unless a Render disk or Postgres migration
-  happens (§2.3).
+- **Chat history is intentionally not persisted** (§2.3). Revisit only if
+  the product later requires saved threads or cross-device history.
 - **GitHub Actions does a full re-scrape every run** (~5 pages, cheap but
   ~7 min). To get hash-diff skipping in CI, persist `data/registry.db`
   via Actions cache or a state branch.

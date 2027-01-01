@@ -11,7 +11,7 @@ export function Header() {
           <h1 className="text-sm font-semibold tracking-tight text-white md:text-base">
             HDFC MF FAQ Assistant
           </h1>
-          <p className="text-xs text-slate-400">Facts-only answers from official scheme sources</p>
+          <p className="text-xs text-slate-400">Session-only chats from official scheme sources</p>
         </div>
       </div>
       <div className="hidden items-center gap-2 rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200 sm:flex">

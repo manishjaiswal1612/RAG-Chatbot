@@ -17,15 +17,15 @@ LLM so that advisory queries never reach generation.
 ┌─────────────────────────────────────────────────────────────────────┐
 │                         CLIENT LAYER                                 │
 │  Web UI: welcome message · 3 example questions · disclaimer banner   │
-│  "Facts-only. No investment advice." · multi-thread chat session     │
-│  Per-thread history stored client-side (localStorage/session)        │
+│  "Facts-only. No investment advice." · session-only chat               │
+│  Recent turns kept in browser memory; sent per request for context     │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │ HTTPS / JSON
                                ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                      API / CHAT SERVICE (FastAPI)                    │
 │                                                                      │
-│   POST /chat  { thread_id, message }  →  { answer, citation, footer }│
+│   POST /api/chat  { message, history? } → { answer, citation, footer } │
 │                                                                      │
 │   ┌──────────────────────────────────────────────────────────────┐   │
 │   │ STAGE 0 — CLASSIFIER / GUARDRAIL (deterministic, pre-LLM)     │   │
@@ -37,7 +37,7 @@ LLM so that advisory queries never reach generation.
 │   └──────────────────────────┬───────────────────────────────────┘   │
 │                              ▼ (only factual queries proceed)        │
 │   ┌──────────────────────────────────────────────────────────────┐   │
-│   │ STAGE 1 — RETRIEVAL (per-thread, stateless pipeline)          │   │
+│   │ STAGE 1 — RETRIEVAL (stateless, request-scoped context)           │   │
 │   │  1. Query rewrite (optional light normalization)              │   │
 │   │  2. Embed query → dense vector                                │   │
 │   │  3. Hybrid search: dense (cosine) + BM25 keyword              │   │
@@ -60,7 +60,7 @@ LLM so that advisory queries never reach generation.
 │   │  • Verify citation URL is in allowlist of ingested sources    │   │
 │   │  • Append footer: "Last updated from sources: <date>"         │   │
 │   │  • Enforce ≤3 sentences; strip any advice-shaped language     │   │
-│   │  • Persist thread turn (thread_id, query, answer, source)     │   │
+│   │  • Return answer without persisting the turn                     │   │
 │   └──────────────────────────────────────────────────────────────┘   │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │
@@ -272,22 +272,23 @@ retrieval always grounds in fresh chunks, not prior answers.
 - **Length check**: >3 sentences → truncate/regenerate once.
 - **Advice-language lint**: regex/heuristic check for "you should",
   "I recommend", "better fund" → flag and fall back to refusal template.
-- Persist `(thread_id, query, answer, source_url, timestamp)` for audit.
+- Do not persist `(query, answer, source_url, timestamp)`; chat history is
+  intentionally ephemeral.
 
 ---
 
-## 4. Multi-Thread Chat Support
+## 4. Ephemeral Chat Context
 
-- Each conversation = `thread_id` (UUID). Client generates/maintains it;
-  server is stateless per request except for persisted messages.
-- **Server**: `threads` and `messages` tables keyed by `thread_id`;
-  retrieval/generation reads only that thread's history for context
-  resolution — threads never share state.
-- **Client**: simple thread switcher (list of threads, "New chat");
-  history persisted in localStorage (no accounts, no PII — consistent
-  with privacy constraints).
+- There are no server-side threads or saved conversations.
+- **Client**: can keep multiple session-only threads in React state with a
+  simple switcher; "New chat" starts an empty thread and refresh clears all.
+- **Request context**: each `POST /api/chat` sends the current message plus
+  the last few user/assistant turns from the active thread so follow-ups and
+  pronoun resolution still work without persistence.
+- **Server**: validates and trims that request-scoped history, uses it only
+  for retrieval/generation context, and stores nothing.
 - Concurrency: API is stateless; Zilliz Cloud handles concurrent reads;
-  no per-thread locks needed.
+  no conversation locks are needed.
 
 ---
 
@@ -303,7 +304,7 @@ retrieval always grounds in fresh chunks, not prior answers.
 | Re-ranker | `bge-reranker-base` cross-encoder (optional v2) | Improves precision on small corpus |
 | Scheduler | GitHub Actions cron (`daily-scrape.yml`, 03:45 UTC = 09:15 IST) | Managed, free for public/small repos, no host dependency |
 | Scraper | Python + Playwright + BeautifulSoup | JS-rendered INDMoney pages; no PDFs in scope |
-| Storage | SQLite (dev) → Postgres (prod) | Threads, registry, audit |
+| Storage | SQLite for source registry; chat history ephemeral | Corpus metadata only; no chat persistence |
 
 *Given the tiny corpus (10 HTML pages → ~150–400 chunks), dense retrieval
 alone may suffice; hybrid + reranker is a v2 refinement.*
@@ -321,7 +322,7 @@ alone may suffice; hybrid + reranker is a v2 refinement.*
 | Performance queries | Redirect template to factsheet URL, no generated numbers |
 | No PII | Stage-0 PII filter before LLM; nothing stored |
 | Official sources only | Hard allowlist metadata filter on retrieval + citation validation |
-| Multiple threads | `thread_id`-scoped history; stateless API |
+| Ephemeral chats | Request-scoped history; stateless API; nothing persisted |
 
 ---
 

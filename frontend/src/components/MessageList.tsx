@@ -1,5 +1,6 @@
 import { ExamplePrompts } from "@/components/ExamplePrompts";
 import { MessageBubble } from "@/components/MessageBubble";
+import { SchemeDirectory } from "@/components/SchemeDirectory";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import type { UiMessage } from "@/types";
 
@@ -11,7 +12,12 @@ type MessageListProps = {
 
 export function MessageList({ messages, isSending, onExampleSelect }: MessageListProps) {
   if (messages.length === 0 && !isSending) {
-    return <ExamplePrompts onSelect={onExampleSelect} />;
+    return (
+      <div>
+        <SchemeDirectory onSelect={onExampleSelect} />
+        <ExamplePrompts onSelect={onExampleSelect} />
+      </div>
+    );
   }
 
   return (

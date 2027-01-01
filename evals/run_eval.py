@@ -1,6 +1,6 @@
 """Golden-set evaluation harness (rag_architecture.md §7).
 
-Runs each case through chatbot.pipeline.answer on a fresh thread and
+Runs each case through chatbot.pipeline.answer as a fresh request and
 checks:
   - expected intent (factual / advisory / performance / pii / not_found)
   - required keywords present in the answer (case-insensitive)
@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from chatbot import pipeline, store  # noqa: E402
+from chatbot import pipeline  # noqa: E402
 
 GOLDEN = Path(__file__).parent / "golden_queries.json"
 
@@ -66,14 +66,12 @@ def main() -> int:
     args = ap.parse_args()
 
     cases = json.loads(GOLDEN.read_text(encoding="utf-8"))["cases"]
-    thread_id = store.create_thread("eval-run")
 
     results, t0 = [], time.time()
     for case in cases:
-        # Fresh thread per case for isolation.
-        tid = store.create_thread(f"eval-{case['id']}")
+        # Fresh request per case for isolation; no history is persisted.
         try:
-            res = pipeline.answer(tid, case["query"])
+            res = pipeline.answer(case["query"])
         except Exception as e:  # noqa: BLE001
             res = {"answer": f"ERROR: {e}", "intent": "error",
                    "citation_url": None, "declined": True}
