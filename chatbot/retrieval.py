@@ -100,6 +100,21 @@ def _rewrite_query(query: str, history: list[dict]) -> str:
     return query
 
 
+def corpus_stats() -> dict:
+    """Live corpus counts from Zilliz for the coverage endpoint."""
+    rows = _get_client().query(
+        collection_name=config.ZILLIZ_COLLECTION,
+        filter='source_type == "amc_scheme_page"',
+        output_fields=["fetched_at"],
+        limit=10000,
+    )
+    fetched = [r.get("fetched_at") for r in rows if r.get("fetched_at")]
+    return {
+        "indexed_chunks": len(rows),
+        "last_updated": max(fetched) if fetched else None,
+    }
+
+
 def retrieve(query: str, history: list[dict] | None = None) -> list[dict]:
     """Return scored chunks above the relevance threshold (may be empty)."""
     history = history or []

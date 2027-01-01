@@ -77,24 +77,32 @@ def index():
 
 @app.get("/api/coverage")
 def coverage():
-    if not config.REGISTRY_DB.exists():
-        return {"schemes": 0, "sources": 0, "indexed_chunks": 0,
-                "last_updated": None}
-    conn = sqlite3.connect(config.REGISTRY_DB)
+    schemes = sources = indexed_chunks = 0
+    last_updated = None
+    if config.REGISTRY_DB.exists():
+        conn = sqlite3.connect(config.REGISTRY_DB)
+        try:
+            row = conn.execute(
+                "SELECT COUNT(DISTINCT scheme_id), COUNT(*),"
+                " COALESCE(SUM(chunk_count), 0), MAX(last_crawled)"
+                " FROM sources_registry WHERE allowed = 1"
+            ).fetchone()
+            schemes, sources, indexed_chunks, last_updated = row
+        finally:
+            conn.close()
     try:
-        row = conn.execute(
-            "SELECT COUNT(DISTINCT scheme_id), COUNT(*),"
-            " COALESCE(SUM(chunk_count), 0), MAX(last_crawled)"
-            " FROM sources_registry WHERE allowed = 1"
-        ).fetchone()
-        return {
-            "schemes": row[0],
-            "sources": row[1],
-            "indexed_chunks": row[2],
-            "last_updated": row[3],
-        }
-    finally:
-        conn.close()
+        from . import retrieval
+        stats = retrieval.corpus_stats()
+        indexed_chunks = stats["indexed_chunks"]
+        last_updated = stats["last_updated"] or last_updated
+    except Exception:
+        pass  # fall back to registry counts if Zilliz is unavailable
+    return {
+        "schemes": schemes,
+        "sources": sources,
+        "indexed_chunks": indexed_chunks,
+        "last_updated": last_updated,
+    }
 
 
 @app.post("/api/chat")
